@@ -21,12 +21,19 @@ header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bol
 .btn.maj{background:#1565c0}
 .btn.ouvrir{background:#fff;color:#01875f;border:1px solid #01875f}
 #detail{padding:16px}
-#detail img{width:96px;height:96px;border-radius:20px}
+#detail > img{width:96px;height:96px;border-radius:20px}
 #detail .btn{display:block;width:100%;box-sizing:border-box;text-align:center;padding:14px;margin:16px 0;font-size:16px}
 #detail .btn:disabled{opacity:.6}
 .retour{display:block;border:none;background:none;font-size:16px;padding:0 0 12px}
 .hide{display:none}
 .vide{text-align:center;color:#999;padding:40px}
+.resume{font-size:18px;font-weight:bold;margin:4px 0 12px}
+.etoiles button{background:none;border:none;font-size:32px;color:#f4b400;padding:0 4px}
+.formAvis{background:#f6f8f7;border-radius:14px;padding:12px;margin-bottom:12px}
+.formAvis input,.formAvis textarea{width:100%;box-sizing:border-box;padding:10px;margin:6px 0;border:1px solid #ccc;border-radius:8px;font-size:15px;font-family:sans-serif}
+.avis{border-top:1px solid #eee;padding:10px 0}
+.avis p{margin:4px 0 0;color:#333}
+.stars{color:#f4b400}
 #aide{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
 #aide.hide{display:none}
 .carte{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:24px;box-sizing:border-box}
@@ -64,7 +71,8 @@ header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bol
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, query, where, onSnapshot, doc, setDoc, updateDoc, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyBVBTvrk0kitBggT3GthJ3o7Ewd42GeM2Y",
@@ -75,11 +83,14 @@ const app = initializeApp({
   appId: "1:798955294834:web:6c514050e45940432432eb"
 });
 const db = getFirestore(app);
+const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 const natif = window.MonStoreNatif;
 
+onAuthStateChanged(auth, u => { if (!u) signInAnonymously(auth).catch(() => {}); });
+
 const CATS = ["Toutes", "Jeux", "Outils", "Social", "Éducation", "Religion", "Autre"];
-let cat = "Toutes", applis = [], boutonActif = null, enAttente = null, courant = null;
+let cat = "Toutes", applis = [], boutonActif = null, enAttente = null, courant = null, stopAvis = null;
 
 function etat(a) {
   if (!natif || !a.package) return "installer";
@@ -108,7 +119,7 @@ document.addEventListener("visibilitychange", () => {
     const f = enAttente; enAttente = null; f(); return;
   }
   afficher();
-  if (courant && !$("detail").classList.contains("hide")) ouvrir(courant);
+  if (courant && !$("detail").classList.contains("hide")) majBouton();
 });
 
 function el(tag, cls, txt) {
@@ -116,6 +127,11 @@ function el(tag, cls, txt) {
   if (cls) e.className = cls;
   if (txt != null) e.textContent = txt;
   return e;
+}
+
+function nbTel(a) {
+  const n = a.telechargements || 0;
+  return n + (n > 1 ? " téléchargements" : " téléchargement");
 }
 
 CATS.forEach(c => {
@@ -145,7 +161,7 @@ function ligne(a, e) {
   const img = el("img"); img.src = a.icone; row.appendChild(img);
   const info = el("div", "info");
   info.appendChild(el("div", "nom", a.nom));
-  info.appendChild(el("div", "small", (a.categorie || "") + " · v" + (a.version || 1)));
+  info.appendChild(el("div", "small", (a.categorie || "") + " · v" + (a.version || 1) + " · " + nbTel(a)));
   row.appendChild(info);
   const b = el("button", "btn " + e, e === "maj" ? "Mettre à jour" : e === "ouvrir" ? "Ouvrir" : "Voir");
   b.onclick = () => ouvrir(a);
@@ -173,30 +189,51 @@ function afficher() {
   etats.filter(x => x[1] !== "maj").forEach(([a, e]) => l.appendChild(ligne(a, e)));
 }
 
+let boutonDetail = null;
+
+function majBouton() {
+  if (!boutonDetail || !courant) return;
+  const e = etat(courant);
+  boutonDetail.className = "btn " + e;
+  boutonDetail.textContent = TEXTE[e];
+  boutonDetail.dataset.etat = e;
+  boutonDetail.disabled = false;
+}
+
+function fermer() {
+  courant = null;
+  if (stopAvis) { stopAvis(); stopAvis = null; }
+  $("detail").classList.add("hide");
+  $("accueil").classList.remove("hide");
+  afficher();
+}
+
 function ouvrir(a) {
   courant = a;
   const d = $("detail");
   d.innerHTML = "";
   const retour = el("button", "retour", "← Retour");
-  retour.onclick = () => { courant = null; d.classList.add("hide"); $("accueil").classList.remove("hide"); afficher(); };
+  retour.onclick = fermer;
   d.appendChild(retour);
   const img = el("img"); img.src = a.icone; d.appendChild(img);
   d.appendChild(el("h2", null, a.nom));
-  d.appendChild(el("div", "small", (a.categorie || "") + " · version " + (a.version || 1)));
+  d.appendChild(el("div", "small", (a.categorie || "") + " · version " + (a.version || 1) + " · " + nbTel(a)));
 
-  const e = etat(a);
   const nomFichier = (a.nom || "appli").replace(/[^a-zA-Z0-9_-]/g, "_") + ".apk";
-  const inst = el("button", "btn " + e, TEXTE[e]);
+  const inst = el("button");
+  boutonDetail = inst;
+  majBouton();
 
   const lancer = () => {
     boutonActif = inst;
     inst.disabled = true;
     inst.textContent = "Téléchargement 0 %";
+    updateDoc(doc(db, "apps", a.id), { telechargements: increment(1) }).catch(() => {});
     natif.installer(a.apk, nomFichier);
   };
 
   inst.onclick = () => {
-    if (e === "ouvrir") { natif.ouvrirAppli(a.package); return; }
+    if (inst.dataset.etat === "ouvrir") { natif.ouvrirAppli(a.package); return; }
     if (!natif) { location.href = a.apk; return; }
     if (natif.peutInstaller()) { lancer(); return; }
     boutonActif = inst;
@@ -207,9 +244,76 @@ function ouvrir(a) {
 
   d.appendChild(el("h3", null, "À propos"));
   d.appendChild(el("p", null, a.description || ""));
+
+  sectionAvis(a, d);
+
   $("accueil").classList.add("hide");
   d.classList.remove("hide");
   window.scrollTo(0, 0);
+}
+
+function sectionAvis(a, d) {
+  const cle = a.package || a.id;
+  d.appendChild(el("h3", null, "Avis"));
+  const resume = el("div", "resume", "Aucun avis pour l'instant.");
+  d.appendChild(resume);
+
+  const form = el("div", "formAvis");
+  form.appendChild(el("div", "small", "Donne ta note :"));
+  let note = 0;
+  const etoiles = el("div", "etoiles");
+  const btns = [];
+  for (let i = 1; i <= 5; i++) {
+    const b = el("button", null, "☆");
+    b.onclick = () => { note = i; btns.forEach((x, j) => x.textContent = j < i ? "★" : "☆"); };
+    btns.push(b);
+    etoiles.appendChild(b);
+  }
+  form.appendChild(etoiles);
+  const nom = el("input"); nom.placeholder = "Ton prénom"; nom.maxLength = 40;
+  const texte = el("textarea"); texte.placeholder = "Ton avis (facultatif)"; texte.maxLength = 500; texte.rows = 3;
+  const envoyer = el("button", "btn", "Envoyer mon avis");
+  const msg = el("p", "small");
+  envoyer.onclick = async () => {
+    if (!note) { msg.textContent = "Choisis une note de 1 à 5 étoiles."; return; }
+    if (!nom.value.trim()) { msg.textContent = "Écris ton prénom."; return; }
+    if (!auth.currentUser) { msg.textContent = "Connexion en cours, réessaie dans quelques secondes."; return; }
+    envoyer.disabled = true;
+    try {
+      const uid = auth.currentUser.uid;
+      await setDoc(doc(db, "avis", cle + "_" + uid), {
+        app: cle, uid, note, nom: nom.value.trim(), texte: texte.value.trim(), date: serverTimestamp()
+      });
+      msg.textContent = "✅ Merci pour ton avis !";
+    } catch (e) {
+      msg.textContent = "❌ " + e.message;
+    }
+    envoyer.disabled = false;
+  };
+  form.appendChild(nom);
+  form.appendChild(texte);
+  form.appendChild(envoyer);
+  form.appendChild(msg);
+  d.appendChild(form);
+
+  const liste = el("div");
+  d.appendChild(liste);
+
+  if (stopAvis) stopAvis();
+  stopAvis = onSnapshot(query(collection(db, "avis"), where("app", "==", cle)), snap => {
+    const tous = snap.docs.map(x => x.data()).sort((x, y) => (y.date?.seconds || 0) - (x.date?.seconds || 0));
+    liste.innerHTML = "";
+    if (!tous.length) { resume.textContent = "Aucun avis pour l'instant. Sois le premier !"; return; }
+    const moy = tous.reduce((s, x) => s + x.note, 0) / tous.length;
+    resume.textContent = "⭐ " + moy.toFixed(1) + " / 5 · " + tous.length + " avis";
+    tous.slice(0, 20).forEach(x => {
+      const c = el("div", "avis");
+      c.appendChild(el("b", null, x.nom));
+      c.appendChild(el("div", "stars", "★".repeat(x.note) + "☆".repeat(5 - x.note)));
+      if (x.texte) c.appendChild(el("p", null, x.texte));
+      liste.appendChild(c);
+    });
+  });
 }
 </script>
 </body>
