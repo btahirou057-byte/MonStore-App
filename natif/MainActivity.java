@@ -1,6 +1,7 @@
 package com.monstore.app;
 
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -36,8 +37,23 @@ public class MainActivity extends BridgeActivity {
 
     @JavascriptInterface
     public void ouvrirAutorisation() {
-      Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
-      startActivity(i);
+      startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+    }
+
+    @JavascriptInterface
+    public int versionInstallee(String pkg) {
+      try {
+        PackageInfo pi = getPackageManager().getPackageInfo(pkg, 0);
+        return Build.VERSION.SDK_INT >= 28 ? (int) pi.getLongVersionCode() : pi.versionCode;
+      } catch (Exception e) {
+        return -1;
+      }
+    }
+
+    @JavascriptInterface
+    public void ouvrirAppli(String pkg) {
+      Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+      if (i != null) startActivity(i);
     }
 
     @JavascriptInterface
