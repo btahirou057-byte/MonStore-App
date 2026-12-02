@@ -1,106 +1,216 @@
-name: Build APK
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MonStore</title>
+<style>
+body{font-family:sans-serif;background:#fff;margin:0}
+header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bold}
+#recherche{width:calc(100% - 32px);margin:12px 16px;padding:12px;border-radius:24px;border:1px solid #ccc;box-sizing:border-box;font-size:16px}
+.cats{display:flex;gap:8px;overflow-x:auto;padding:0 16px 8px}
+.cats button{border:1px solid #ccc;background:#fff;border-radius:16px;padding:6px 14px;white-space:nowrap}
+.cats button.on{background:#e6f4ea;border-color:#01875f;color:#01875f;font-weight:bold}
+.titre{padding:12px 16px 0;margin:0;font-size:16px;color:#01875f}
+.app{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid #f0f0f0}
+.app img{width:64px;height:64px;border-radius:14px}
+.info{flex:1}
+.nom{font-weight:bold;font-size:16px}
+.small{color:#666;font-size:13px}
+.btn{background:#01875f;color:#fff;border:none;border-radius:18px;padding:8px 16px;font-weight:bold;text-decoration:none}
+.btn.maj{background:#1565c0}
+.btn.ouvrir{background:#fff;color:#01875f;border:1px solid #01875f}
+#detail{padding:16px}
+#detail img{width:96px;height:96px;border-radius:20px}
+#detail .btn{display:block;width:100%;box-sizing:border-box;text-align:center;padding:14px;margin:16px 0;font-size:16px}
+#detail .btn:disabled{opacity:.6}
+.retour{display:block;border:none;background:none;font-size:16px;padding:0 0 12px}
+.hide{display:none}
+.vide{text-align:center;color:#999;padding:40px}
+#aide{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
+#aide.hide{display:none}
+.carte{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:24px;box-sizing:border-box}
+.carte h2{margin:0 0 8px;font-size:20px}
+.carte p{color:#444;line-height:1.5}
+.etape{display:flex;gap:10px;align-items:center;margin:10px 0}
+.num{background:#01875f;color:#fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0}
+.carte .btn{display:block;width:100%;padding:14px;font-size:16px;margin-top:16px}
+.annuler{display:block;width:100%;background:none;border:none;color:#666;padding:12px;font-size:15px}
+</style>
+</head>
+<body>
 
-permissions:
-  contents: write
+<header>🛍️ MonStore</header>
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+<div id="accueil">
+  <input id="recherche" placeholder="🔍 Rechercher une appli">
+  <div class="cats" id="cats"></div>
+  <div id="liste"><p class="vide">Chargement...</p></div>
+</div>
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+<div id="detail" class="hide"></div>
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
+<div id="aide" class="hide">
+  <div class="carte">
+    <h2>🛡️ Une seule fois</h2>
+    <p>Pour installer des applis, Android doit autoriser MonStore. C'est normal et sans danger : tu ne le feras qu'une fois.</p>
+    <div class="etape"><span class="num">1</span><span>Appuie sur <b>Continuer</b></span></div>
+    <div class="etape"><span class="num">2</span><span>Active <b>« Autoriser à partir de cette source »</b></span></div>
+    <div class="etape"><span class="num">3</span><span>Reviens ici avec la flèche <b>←</b></span></div>
+    <button class="btn" id="aideOk">Continuer</button>
+    <button class="annuler" id="aideNon">Plus tard</button>
+  </div>
+</div>
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-      - run: npm install
+const app = initializeApp({
+  apiKey: "AIzaSyBVBTvrk0kitBggT3GthJ3o7Ewd42GeM2Y",
+  authDomain: "monstore-4b37d.firebaseapp.com",
+  projectId: "monstore-4b37d",
+  storageBucket: "monstore-4b37d.firebasestorage.app",
+  messagingSenderId: "798955294834",
+  appId: "1:798955294834:web:6c514050e45940432432eb"
+});
+const db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const natif = window.MonStoreNatif;
 
-      - run: npx cap add android
+const CATS = ["Toutes", "Jeux", "Outils", "Social", "Éducation", "Religion", "Autre"];
+let cat = "Toutes", applis = [], boutonActif = null, enAttente = null, courant = null;
 
-      - name: Code natif et permissions
-        run: |
-          cp natif/MainActivity.java android/app/src/main/java/com/monstore/app/MainActivity.java
-          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
-          cat > android/app/src/main/res/xml/file_paths.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <paths xmlns:android="http://schemas.android.com/apk/res/android">
-            <external-path name="ext" path="." />
-            <cache-path name="cache" path="." />
-          </paths>
-          EOF
+function etat(a) {
+  if (!natif || !a.package) return "installer";
+  const v = natif.versionInstallee(a.package);
+  if (v < 0) return "installer";
+  return v < (a.version || 1) ? "maj" : "ouvrir";
+}
+const TEXTE = { installer: "⬇️ Installer", maj: "🔄 Mettre à jour", ouvrir: "Ouvrir" };
 
-      - name: Icône
-        run: |
-          pip install pillow
-          python - <<'EOF'
-          from PIL import Image
-          import os
-          src = Image.open("icon-only (1).png").convert("RGBA")
-          res = "android/app/src/main/res"
-          tailles = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-          for dossier, t in tailles.items():
-              chemin = f"{res}/mipmap-{dossier}"
-              os.makedirs(chemin, exist_ok=True)
-              img = src.resize((t, t), Image.LANCZOS)
-              img.save(f"{chemin}/ic_launcher.png")
-              img.save(f"{chemin}/ic_launcher_round.png")
-          EOF
-          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+window.progression = p => {
+  if (boutonActif) boutonActif.textContent = "Téléchargement " + p + " %";
+};
+window.etatInstall = s => {
+  if (!boutonActif) return;
+  boutonActif.disabled = false;
+  if (s === "erreur") boutonActif.textContent = "❌ Erreur, réessayer";
+  if (s === "autorisation") $("aide").classList.remove("hide");
+};
 
-      - name: Version et signature
-        run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > $RUNNER_TEMP/monstore.jks
-          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
-          sed -i "s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
-          cat >> android/app/build.gradle <<'EOF'
+$("aideOk").onclick = () => { $("aide").classList.add("hide"); natif.ouvrirAutorisation(); };
+$("aideNon").onclick = () => { $("aide").classList.add("hide"); enAttente = null; };
 
-          android {
-              signingConfigs {
-                  monstore {
-                      storeFile file(System.getenv("KS_PATH"))
-                      storePassword System.getenv("KS_PASS")
-                      keyAlias "monstore"
-                      keyPassword System.getenv("KS_PASS")
-                  }
-              }
-              buildTypes {
-                  release {
-                      signingConfig signingConfigs.monstore
-                      minifyEnabled false
-                  }
-              }
-          }
-          EOF
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (enAttente && natif && natif.peutInstaller()) {
+    const f = enAttente; enAttente = null; f(); return;
+  }
+  afficher();
+  if (courant && !$("detail").classList.contains("hide")) ouvrir(courant);
+});
 
-      - run: npx cap sync android
+function el(tag, cls, txt) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt != null) e.textContent = txt;
+  return e;
+}
 
-      - name: Construire l'APK
-        working-directory: android
-        env:
-          KS_PATH: ${{ runner.temp }}/monstore.jks
-          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease
+CATS.forEach(c => {
+  const b = el("button", c === cat ? "on" : "", c);
+  b.onclick = () => {
+    cat = c;
+    document.querySelectorAll(".cats button").forEach(x => x.classList.toggle("on", x.textContent === c));
+    afficher();
+  };
+  $("cats").appendChild(b);
+});
+$("recherche").oninput = afficher;
 
-      - name: Renommer
-        run: cp android/app/build/outputs/apk/release/app-release.apk MonStore.apk
+onSnapshot(query(collection(db, "apps"), where("statut", "==", "publiee")), snap => {
+  const parPkg = {};
+  snap.docs.forEach(d => {
+    const a = { id: d.id, ...d.data() };
+    const k = a.package || a.id;
+    if (!parPkg[k] || (a.version || 0) > (parPkg[k].version || 0)) parPkg[k] = a;
+  });
+  applis = Object.values(parPkg);
+  afficher();
+});
 
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: MonStore ${{ github.run_number }}
-          files: MonStore.apk
+function ligne(a, e) {
+  const row = el("div", "app");
+  const img = el("img"); img.src = a.icone; row.appendChild(img);
+  const info = el("div", "info");
+  info.appendChild(el("div", "nom", a.nom));
+  info.appendChild(el("div", "small", (a.categorie || "") + " · v" + (a.version || 1)));
+  row.appendChild(info);
+  const b = el("button", "btn " + e, e === "maj" ? "Mettre à jour" : e === "ouvrir" ? "Ouvrir" : "Voir");
+  b.onclick = () => ouvrir(a);
+  row.appendChild(b);
+  return row;
+}
+
+function afficher() {
+  const mot = $("recherche").value.toLowerCase();
+  const l = $("liste");
+  l.innerHTML = "";
+  const items = applis.filter(a =>
+    (cat === "Toutes" || a.categorie === cat) &&
+    (a.nom || "").toLowerCase().includes(mot)
+  );
+  if (!items.length) { l.appendChild(el("p", "vide", "Aucune appli pour l'instant.")); return; }
+
+  const etats = items.map(a => [a, etat(a)]);
+  const majs = etats.filter(x => x[1] === "maj");
+  if (majs.length) {
+    l.appendChild(el("h3", "titre", "🔄 Mises à jour disponibles (" + majs.length + ")"));
+    majs.forEach(([a, e]) => l.appendChild(ligne(a, e)));
+    l.appendChild(el("h3", "titre", "Toutes les applis"));
+  }
+  etats.filter(x => x[1] !== "maj").forEach(([a, e]) => l.appendChild(ligne(a, e)));
+}
+
+function ouvrir(a) {
+  courant = a;
+  const d = $("detail");
+  d.innerHTML = "";
+  const retour = el("button", "retour", "← Retour");
+  retour.onclick = () => { courant = null; d.classList.add("hide"); $("accueil").classList.remove("hide"); afficher(); };
+  d.appendChild(retour);
+  const img = el("img"); img.src = a.icone; d.appendChild(img);
+  d.appendChild(el("h2", null, a.nom));
+  d.appendChild(el("div", "small", (a.categorie || "") + " · version " + (a.version || 1)));
+
+  const e = etat(a);
+  const nomFichier = (a.nom || "appli").replace(/[^a-zA-Z0-9_-]/g, "_") + ".apk";
+  const inst = el("button", "btn " + e, TEXTE[e]);
+
+  const lancer = () => {
+    boutonActif = inst;
+    inst.disabled = true;
+    inst.textContent = "Téléchargement 0 %";
+    natif.installer(a.apk, nomFichier);
+  };
+
+  inst.onclick = () => {
+    if (e === "ouvrir") { natif.ouvrirAppli(a.package); return; }
+    if (!natif) { location.href = a.apk; return; }
+    if (natif.peutInstaller()) { lancer(); return; }
+    boutonActif = inst;
+    enAttente = lancer;
+    $("aide").classList.remove("hide");
+  };
+  d.appendChild(inst);
+
+  d.appendChild(el("h3", null, "À propos"));
+  d.appendChild(el("p", null, a.description || ""));
+  $("accueil").classList.add("hide");
+  d.classList.remove("hide");
+  window.scrollTo(0, 0);
+}
+</script>
+</body>
+</html>
