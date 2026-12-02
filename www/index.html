@@ -27,13 +27,21 @@ header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bol
 .retour{display:block;border:none;background:none;font-size:16px;padding:0 0 12px}
 .hide{display:none}
 .vide{text-align:center;color:#999;padding:40px}
+.caps{display:flex;gap:8px;overflow-x:auto;margin:8px 0 4px}
+.caps img{height:220px;border-radius:12px;flex-shrink:0}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;z-index:10}
+#zoom.hide{display:none}
+#zoom img{max-width:100%;max-height:100%}
 .resume{font-size:18px;font-weight:bold;margin:4px 0 12px}
 .etoiles button{background:none;border:none;font-size:32px;color:#f4b400;padding:0 4px}
 .formAvis{background:#f6f8f7;border-radius:14px;padding:12px;margin-bottom:12px}
-.formAvis input,.formAvis textarea{width:100%;box-sizing:border-box;padding:10px;margin:6px 0;border:1px solid #ccc;border-radius:8px;font-size:15px;font-family:sans-serif}
+.formAvis input,.formAvis textarea,.formSig select,.formSig textarea{width:100%;box-sizing:border-box;padding:10px;margin:6px 0;border:1px solid #ccc;border-radius:8px;font-size:15px;font-family:sans-serif}
 .avis{border-top:1px solid #eee;padding:10px 0}
 .avis p{margin:4px 0 0;color:#333}
 .stars{color:#f4b400}
+.signaler{display:block;background:none;border:none;color:#c00;font-size:15px;padding:20px 0 8px}
+.formSig{background:#fff4f4;border-radius:14px;padding:12px;margin-bottom:24px}
+#detail .formSig .btn{background:#c00}
 #aide{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
 #aide.hide{display:none}
 .carte{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:24px;box-sizing:border-box}
@@ -57,6 +65,8 @@ header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bol
 
 <div id="detail" class="hide"></div>
 
+<div id="zoom" class="hide"><img id="zoomImg"></div>
+
 <div id="aide" class="hide">
   <div class="carte">
     <h2>🛡️ Une seule fois</h2>
@@ -72,7 +82,7 @@ header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bol
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, query, where, onSnapshot, doc, setDoc, updateDoc, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, query, where, onSnapshot, doc, setDoc, addDoc, updateDoc, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyBVBTvrk0kitBggT3GthJ3o7Ewd42GeM2Y",
@@ -90,7 +100,7 @@ const natif = window.MonStoreNatif;
 onAuthStateChanged(auth, u => { if (!u) signInAnonymously(auth).catch(() => {}); });
 
 const CATS = ["Toutes", "Jeux", "Outils", "Social", "Éducation", "Religion", "Autre"];
-let cat = "Toutes", applis = [], boutonActif = null, enAttente = null, courant = null, stopAvis = null;
+let cat = "Toutes", applis = [], boutonActif = null, enAttente = null, courant = null, stopAvis = null, boutonDetail = null;
 
 function etat(a) {
   if (!natif || !a.package) return "installer";
@@ -112,6 +122,7 @@ window.etatInstall = s => {
 
 $("aideOk").onclick = () => { $("aide").classList.add("hide"); natif.ouvrirAutorisation(); };
 $("aideNon").onclick = () => { $("aide").classList.add("hide"); enAttente = null; };
+$("zoom").onclick = () => $("zoom").classList.add("hide");
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
@@ -189,8 +200,6 @@ function afficher() {
   etats.filter(x => x[1] !== "maj").forEach(([a, e]) => l.appendChild(ligne(a, e)));
 }
 
-let boutonDetail = null;
-
 function majBouton() {
   if (!boutonDetail || !courant) return;
   const e = etat(courant);
@@ -242,10 +251,21 @@ function ouvrir(a) {
   };
   d.appendChild(inst);
 
+  if (a.captures && a.captures.length) {
+    const c = el("div", "caps");
+    a.captures.forEach(u => {
+      const i = el("img"); i.src = u;
+      i.onclick = () => { $("zoomImg").src = u; $("zoom").classList.remove("hide"); };
+      c.appendChild(i);
+    });
+    d.appendChild(c);
+  }
+
   d.appendChild(el("h3", null, "À propos"));
   d.appendChild(el("p", null, a.description || ""));
 
   sectionAvis(a, d);
+  sectionSignaler(a, d);
 
   $("accueil").classList.add("hide");
   d.classList.remove("hide");
@@ -314,6 +334,40 @@ function sectionAvis(a, d) {
       liste.appendChild(c);
     });
   });
+}
+
+function sectionSignaler(a, d) {
+  const lien = el("button", "signaler", "🚩 Signaler cette appli");
+  const form = el("div", "formSig hide");
+  form.appendChild(el("div", "small", "Quel est le problème ?"));
+  const motif = el("select");
+  ["Virus ou arnaque", "Fausse appli ou copie", "Contenu interdit", "L'appli ne marche pas", "Autre"]
+    .forEach(m => motif.appendChild(el("option", null, m)));
+  const details = el("textarea"); details.placeholder = "Explique le problème (facultatif)"; details.maxLength = 500; details.rows = 3;
+  const envoyer = el("button", "btn", "Envoyer le signalement");
+  const msg = el("p", "small");
+  envoyer.onclick = async () => {
+    if (!auth.currentUser) { msg.textContent = "Connexion en cours, réessaie dans quelques secondes."; return; }
+    envoyer.disabled = true;
+    try {
+      await addDoc(collection(db, "signalements"), {
+        app: a.id, appNom: (a.nom || "").slice(0, 100), uid: auth.currentUser.uid,
+        motif: motif.value, details: details.value.trim(), date: serverTimestamp()
+      });
+      msg.textContent = "✅ Merci, nous allons vérifier cette appli.";
+      details.value = "";
+    } catch (e) {
+      msg.textContent = "❌ " + e.message;
+      envoyer.disabled = false;
+    }
+  };
+  lien.onclick = () => form.classList.toggle("hide");
+  form.appendChild(motif);
+  form.appendChild(details);
+  form.appendChild(envoyer);
+  form.appendChild(msg);
+  d.appendChild(lien);
+  d.appendChild(form);
 }
 </script>
 </body>
