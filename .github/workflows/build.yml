@@ -38,6 +38,12 @@ jobs:
           </paths>
           EOF
 
+      - name: Icône
+        run: |
+          mkdir -p assets
+          cp "icon-only (1).png" assets/icon-only.png
+          npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#01875f'
+
       - run: npx cap sync android
 
       - name: Construire l'APK
