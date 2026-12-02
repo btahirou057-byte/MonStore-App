@@ -30,10 +30,19 @@ public class MainActivity extends BridgeActivity {
 
   class Installeur {
     @JavascriptInterface
+    public boolean peutInstaller() {
+      return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+    }
+
+    @JavascriptInterface
+    public void ouvrirAutorisation() {
+      Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+      startActivity(i);
+    }
+
+    @JavascriptInterface
     public void installer(String url, String nom) {
-      if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-        Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
-        startActivity(i);
+      if (!peutInstaller()) {
         js("window.etatInstall && etatInstall('autorisation')");
         return;
       }
@@ -69,4 +78,4 @@ public class MainActivity extends BridgeActivity {
       }).start();
     }
   }
-            }
+}
