@@ -57,20 +57,50 @@ jobs:
               img = src.resize((t, t), Image.LANCZOS)
               img.save(f"{chemin}/ic_launcher.png")
               img.save(f"{chemin}/ic_launcher_round.png")
-              print("Icône écrite :", chemin)
           EOF
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
+
+      - name: Version et signature
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > $RUNNER_TEMP/monstore.jks
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          cat >> android/app/build.gradle <<'EOF'
+
+          android {
+              signingConfigs {
+                  monstore {
+                      storeFile file(System.getenv("KS_PATH"))
+                      storePassword System.getenv("KS_PASS")
+                      keyAlias "monstore"
+                      keyPassword System.getenv("KS_PASS")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.monstore
+                      minifyEnabled false
+                  }
+              }
+          }
+          EOF
 
       - run: npx cap sync android
 
       - name: Construire l'APK
         working-directory: android
+        env:
+          KS_PATH: ${{ runner.temp }}/monstore.jks
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
+
+      - name: Renommer
+        run: cp android/app/build/outputs/apk/release/app-release.apk MonStore.apk
 
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: MonStore ${{ github.run_number }}
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+          files: MonStore.apk
