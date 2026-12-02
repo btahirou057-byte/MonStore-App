@@ -24,6 +24,15 @@ header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bol
 .retour{display:block;border:none;background:none;font-size:16px;padding:0 0 12px}
 .hide{display:none}
 .vide{text-align:center;color:#999;padding:40px}
+#aide{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
+#aide.hide{display:none}
+.carte{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:24px;box-sizing:border-box}
+.carte h2{margin:0 0 8px;font-size:20px}
+.carte p{color:#444;line-height:1.5}
+.etape{display:flex;gap:10px;align-items:center;margin:10px 0}
+.num{background:#01875f;color:#fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0}
+.carte .btn{display:block;width:100%;padding:14px;font-size:16px;margin-top:16px}
+.annuler{display:block;width:100%;background:none;border:none;color:#666;padding:12px;font-size:15px}
 </style>
 </head>
 <body>
@@ -37,6 +46,18 @@ header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bol
 </div>
 
 <div id="detail" class="hide"></div>
+
+<div id="aide" class="hide">
+  <div class="carte">
+    <h2>🛡️ Une seule fois</h2>
+    <p>Pour installer des applis, Android doit autoriser MonStore. C'est normal et sans danger : tu ne le feras qu'une fois.</p>
+    <div class="etape"><span class="num">1</span><span>Appuie sur <b>Continuer</b></span></div>
+    <div class="etape"><span class="num">2</span><span>Active <b>« Autoriser à partir de cette source »</b></span></div>
+    <div class="etape"><span class="num">3</span><span>Reviens ici avec la flèche <b>←</b></span></div>
+    <button class="btn" id="aideOk">Continuer</button>
+    <button class="annuler" id="aideNon">Plus tard</button>
+  </div>
+</div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -52,9 +73,10 @@ const app = initializeApp({
 });
 const db = getFirestore(app);
 const $ = id => document.getElementById(id);
+const natif = window.MonStoreNatif;
 
 const CATS = ["Toutes", "Jeux", "Outils", "Social", "Éducation", "Religion", "Autre"];
-let cat = "Toutes", applis = [], boutonActif = null;
+let cat = "Toutes", applis = [], boutonActif = null, enAttente = null;
 
 window.progression = p => {
   if (boutonActif) boutonActif.textContent = "Téléchargement " + p + " %";
@@ -62,11 +84,18 @@ window.progression = p => {
 window.etatInstall = s => {
   if (!boutonActif) return;
   boutonActif.disabled = false;
-  boutonActif.textContent =
-    s === "erreur" ? "❌ Erreur, réessayer" :
-    s === "autorisation" ? "Autorise MonStore, puis réessaie" :
-    "⬇️ Installer";
+  boutonActif.textContent = s === "erreur" ? "❌ Erreur, réessayer" : "⬇️ Installer";
+  if (s === "autorisation") $("aide").classList.remove("hide");
 };
+
+$("aideOk").onclick = () => { $("aide").classList.add("hide"); natif.ouvrirAutorisation(); };
+$("aideNon").onclick = () => { $("aide").classList.add("hide"); enAttente = null; };
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && enAttente && natif && natif.peutInstaller()) {
+    const f = enAttente; enAttente = null; f();
+  }
+});
 
 function el(tag, cls, txt) {
   const e = document.createElement(tag);
@@ -127,15 +156,20 @@ function ouvrir(a) {
 
   const nomFichier = (a.nom || "appli").replace(/[^a-zA-Z0-9_-]/g, "_") + ".apk";
   const inst = el("button", "btn", "⬇️ Installer");
+
+  const lancer = () => {
+    boutonActif = inst;
+    inst.disabled = true;
+    inst.textContent = "Téléchargement 0 %";
+    natif.installer(a.apk, nomFichier);
+  };
+
   inst.onclick = () => {
-    if (window.MonStoreNatif) {
-      boutonActif = inst;
-      inst.disabled = true;
-      inst.textContent = "Téléchargement 0 %";
-      window.MonStoreNatif.installer(a.apk, nomFichier);
-    } else {
-      location.href = a.apk + "?download=" + encodeURIComponent(nomFichier);
-    }
+    if (!natif) { location.href = a.apk; return; }
+    if (natif.peutInstaller()) { lancer(); return; }
+    boutonActif = inst;
+    enAttente = lancer;
+    $("aide").classList.remove("hide");
   };
   d.appendChild(inst);
 
@@ -147,4 +181,4 @@ function ouvrir(a) {
 }
 </script>
 </body>
-  </html>
+</html>
