@@ -22,6 +22,10 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - run: npm install
 
       - run: npx cap add android
@@ -40,9 +44,22 @@ jobs:
 
       - name: Icône
         run: |
-          mkdir -p assets
-          cp "icon-only (1).png" assets/icon-only.png
-          npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#01875f'
+          pip install pillow
+          python - <<'EOF'
+          from PIL import Image
+          import os
+          src = Image.open("icon-only (1).png").convert("RGBA")
+          res = "android/app/src/main/res"
+          tailles = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          for dossier, t in tailles.items():
+              chemin = f"{res}/mipmap-{dossier}"
+              os.makedirs(chemin, exist_ok=True)
+              img = src.resize((t, t), Image.LANCZOS)
+              img.save(f"{chemin}/ic_launcher.png")
+              img.save(f"{chemin}/ic_launcher_round.png")
+              print("Icône écrite :", chemin)
+          EOF
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
 
       - run: npx cap sync android
 
