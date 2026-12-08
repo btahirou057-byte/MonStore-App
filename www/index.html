@@ -52,6 +52,7 @@ header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bol
 .carte .btn{display:block;width:100%;padding:14px;font-size:16px;margin-top:16px}
 .annuler{display:block;width:100%;background:none;border:none;color:#666;padding:12px;font-size:15px}
 </style>
+<script src="i18n.js"></script>
 </head>
 <body>
 
@@ -76,9 +77,9 @@ header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bol
   <div class="carte">
     <h2>🛡️ Une seule fois</h2>
     <p>Pour installer des applis, Android doit autoriser MonStore. C'est normal et sans danger : tu ne le feras qu'une fois.</p>
-    <div class="etape"><span class="num">1</span><span>Appuie sur <b>Continuer</b></span></div>
-    <div class="etape"><span class="num">2</span><span>Active <b>« Autoriser à partir de cette source »</b></span></div>
-    <div class="etape"><span class="num">3</span><span>Reviens ici avec la flèche <b>←</b></span></div>
+    <div class="etape"><span class="num">1</span><span data-en="Tap &lt;b&gt;Continue&lt;/b&gt;">Appuie sur <b>Continuer</b></span></div>
+    <div class="etape"><span class="num">2</span><span data-en="Turn on &lt;b&gt;“Allow from this source”&lt;/b&gt;">Active <b>« Autoriser à partir de cette source »</b></span></div>
+    <div class="etape"><span class="num">3</span><span data-en="Come back here with the &lt;b&gt;←&lt;/b&gt; arrow">Reviens ici avec la flèche <b>←</b></span></div>
     <button class="btn" id="aideOk">Continuer</button>
     <button class="annuler" id="aideNon">Plus tard</button>
   </div>
@@ -151,10 +152,10 @@ function nbTel(a) {
 }
 
 CATS.forEach(c => {
-  const b = el("button", c === cat ? "on" : "", c);
+  const b = el("button", c === cat ? "on" : "", c); b.dataset.c = c;
   b.onclick = () => {
     cat = c;
-    document.querySelectorAll(".cats button").forEach(x => x.classList.toggle("on", x.textContent === c));
+    document.querySelectorAll(".cats button").forEach(x => x.classList.toggle("on", x.dataset.c === c));
     afficher();
   };
   $("cats").appendChild(b);
