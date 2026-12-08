@@ -57,6 +57,11 @@ header{background:#01875f;color:#fff;padding:16px;font-size:22px;font-weight:bol
 
 <header>🛍️ MonStore</header>
 
+<div id="majStore" class="hide" style="background:#e3f2fd;padding:12px;margin:10px;border-radius:10px;text-align:center">
+  <b>🔄 Nouvelle version de MonStore disponible</b><br>
+  <button id="btnMajStore" class="btn maj" style="margin-top:8px">Mettre à jour MonStore</button>
+</div>
+
 <div id="accueil">
   <input id="recherche" placeholder="🔍 Rechercher une appli">
   <div class="cats" id="cats"></div>
@@ -369,6 +374,30 @@ function sectionSignaler(a, d) {
   d.appendChild(lien);
   d.appendChild(form);
 }
+
+// Mise à jour automatique de MonStore lui-même
+async function verifierMajStore() {
+  if (!natif) return;
+  try {
+    const r = await fetch("https://api.github.com/repos/btahirou057-byte/MonStore-App/releases/latest");
+    const derniere = parseInt(((await r.json()).tag_name || "").replace("build-", ""), 10);
+    const actuelle = natif.versionInstallee("com.monstore.app");
+    if (!derniere || actuelle < 0 || derniere <= actuelle) return;
+    $("majStore").classList.remove("hide");
+    $("btnMajStore").onclick = () => {
+      const lancer = () => {
+        boutonActif = $("btnMajStore");
+        boutonActif.disabled = true;
+        boutonActif.textContent = "⏳ Téléchargement...";
+        natif.installer("https://github.com/btahirou057-byte/MonStore-App/releases/latest/download/MonStore.apk", "MonStore-" + derniere + ".apk");
+      };
+      if (natif.peutInstaller()) { lancer(); return; }
+      enAttente = lancer;
+      $("aide").classList.remove("hide");
+    };
+  } catch (e) {}
+}
+verifierMajStore();
 </script>
 </body>
 </html>
