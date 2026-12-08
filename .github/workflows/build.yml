@@ -61,8 +61,13 @@ jobs:
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
 
       - name: Version et signature
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > $RUNNER_TEMP/monstore.jks
+          printf '%s' "$KS_B64" | tr -d '[:space:]' | base64 -d > $RUNNER_TEMP/monstore.jks
+          echo "Taille de la clé : $(wc -c < $RUNNER_TEMP/monstore.jks) octets (attendu : 2636)"
+          keytool -list -keystore $RUNNER_TEMP/monstore.jks -storepass "$KS_PASS" -alias monstore
           sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
           sed -i "s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
           cat >> android/app/build.gradle <<'EOF'
