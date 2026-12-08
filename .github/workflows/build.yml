@@ -65,6 +65,7 @@ jobs:
           KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
+          KS_PASS="$(printf '%s' "$KS_PASS" | tr -d '[:space:]')"
           printf '%s' "$KS_B64" | tr -d '[:space:]' | base64 -d > $RUNNER_TEMP/monstore.jks
           echo "Taille de la clé : $(wc -c < $RUNNER_TEMP/monstore.jks) octets (attendu : 2636)"
           keytool -list -keystore $RUNNER_TEMP/monstore.jks -storepass "$KS_PASS" -alias monstore
@@ -98,6 +99,7 @@ jobs:
           KS_PATH: ${{ runner.temp }}/monstore.jks
           KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
+          export KS_PASS="$(printf '%s' "$KS_PASS" | tr -d '[:space:]')"
           chmod +x gradlew
           ./gradlew assembleRelease
 
